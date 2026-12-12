@@ -23,24 +23,20 @@ app = FastAPI(
 )
 
 # Read allowed frontend URLs from environment variables
-cors_origins = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:3000"
-).split(",")
+cors_origins = os.getenv("CORS_ORIGINS", "")
+
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in cors_origins.split(",")
+    if origin.strip()
+]
+
+print("CORS ALLOWED ORIGINS:", allowed_origins)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in cors_origins],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.include_router(router)
-
-
-@app.get("/")
-def root():
-    return {
-        "message": "Welcome to LeftoverLink AI API"
-    }
