@@ -18,15 +18,19 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Read the frontend URL from the environment (no trailing slash)
-frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+# Read allowed origins from the CORS_ORIGINS environment variable.
+# You can put one URL, or several separated by commas. No trailing slash.
+cors_origins_env = os.getenv("CORS_ORIGINS", "")
+env_origins = [
+    o.strip().rstrip("/")
+    for o in cors_origins_env.split(",")
+    if o.strip()
+]
 
 allowed_origins = [
     "http://localhost:3000",
     "http://localhost:5173",
-]
-if frontend_url:
-    allowed_origins.append(frontend_url)
+] + env_origins
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,7 +54,7 @@ def health():
 @app.get("/debug-cors")
 def debug_cors():
     return {
-        "version": "cors-fix-1",
+        "version": "cors-fix-2",
         "allowed_origins": allowed_origins,
-        "frontend_url": frontend_url,
+        "cors_origins_env": cors_origins_env,
     }
