@@ -39,8 +39,11 @@ type ReceiverScenario =
   | "fallback"
   | "all_decline";
 
+// Use the deployed backend as a fallback.
+// NEXT_PUBLIC_API_URL overrides this value when configured.
 const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://leftover-link-ai-backened-hnx0pahk2-tayyba-s-projects1.vercel.app"
 ).replace(/\/+$/, "");
 
 function StatusBadge({ status }: { status: string }) {
@@ -115,9 +118,7 @@ export default function DonationForm() {
   > {
     switch (receiverScenario) {
       case "first_accepts":
-        return {
-          1: "accepted",
-        };
+        return { 1: "accepted" };
 
       case "fallback":
         return {
@@ -154,48 +155,106 @@ export default function DonationForm() {
     setResult(null);
 
     try {
+      if (!formData.food_name.trim() || formData.food_name.trim().length < 2) {
+        throw new Error("Please enter a valid food name.");
+      }
+
       if (!formData.cooked_at || !formData.pickup_deadline) {
         throw new Error(
           "Please enter both cooking time and pickup deadline."
         );
       }
 
+      const quantity = Number(formData.quantity);
+      const latitude = Number(formData.donor_latitude);
+      const longitude = Number(formData.donor_longitude);
+      const temperature =
+        formData.storage_temperature_c.trim() === ""
+          ? null
+          : Number(formData.storage_temperature_c);
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error("Quantity must be greater than zero.");
+      }
+
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        throw new Error("Please enter valid latitude and longitude values.");
+      }
+
+      if (temperature !== null && !Number.isFinite(temperature)) {
+        throw new Error("Please enter a valid storage temperature.");
+      }
+
+      const cookedAt = new Date(formData.cooked_at);
+      const pickupDeadline = new Date(formData.pickup_deadline);
+
+      if (
+        Number.isNaN(cookedAt.getTime()) ||
+        Number.isNaN(pickupDeadline.getTime())
+      ) {
+        throw new Error("Please enter valid cooking and pickup times.");
+      }
+
       const payload = {
-        food_name: formData.food_name,
-        quantity: Number(formData.quantity),
-        cooked_at: new Date(formData.cooked_at).toISOString(),
+        food_name: formData.food_name.trim(),
+        quantity,
+        cooked_at: cookedAt.toISOString(),
         storage_method: formData.storage_method,
-        storage_temperature_c:
-          formData.storage_temperature_c.trim() === ""
-            ? null
-            : Number(formData.storage_temperature_c),
-        pickup_deadline: new Date(
-          formData.pickup_deadline
-        ).toISOString(),
-        donor_location: formData.donor_location,
-        donor_latitude: Number(formData.donor_latitude),
-        donor_longitude: Number(formData.donor_longitude),
-        description: formData.description,
+        storage_temperature_c: temperature,
+        pickup_deadline: pickupDeadline.toISOString(),
+        donor_location: formData.donor_location.trim(),
+        donor_latitude: latitude,
+        donor_longitude: longitude,
+        description: formData.description.trim(),
         simulated_receiver_responses: getSimulatedResponses(),
       };
 
-      const response = await fetch(`${apiBaseUrl}/donations/process`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
+      const endpoint = `${apiBaseUrl}/donations/process`;
 
-      const data = await response.json();
+      console.log("LeftoverLink API endpoint:", endpoint);
+      console.log("Donation payload:", payload);
+
+      let response: Response;
+
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+      } catch (networkError) {
+        console.error("LeftoverLink network error:", networkError);
+
+        throw new Error(
+          `Could not connect to the backend at ${endpoint}. ` +
+          "Check the backend deployment and CORS configuration."
+        );
+      }
+
+      const responseText = await response.text();
+
+      let data: any;
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        console.error("Invalid backend response:", responseText);
+
+        throw new Error(
+          `Backend returned an invalid response (HTTP ${response.status}).`
+        );
+      }
 
       if (!response.ok) {
-        const detail = data.detail;
+        const detail = data?.detail;
 
         if (Array.isArray(detail)) {
           throw new Error(
             detail
-              .map((item: { msg?: string }) => item.msg)
+              .map((item: { msg?: string }) => item.msg || "Invalid input")
               .join(", ")
           );
         }
@@ -203,12 +262,15 @@ export default function DonationForm() {
         throw new Error(
           typeof detail === "string"
             ? detail
-            : "Unable to process donation. Please check your information."
+            : data?.message ||
+                `Backend request failed with HTTP ${response.status}.`
         );
       }
 
       setResult(data as DonationResult);
     } catch (err) {
+      console.error("Donation submission error:", err);
+
       setError(
         err instanceof Error
           ? err.message
@@ -222,8 +284,6 @@ export default function DonationForm() {
   return (
     <div className="mx-auto max-w-5xl">
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_0.85fr]">
-
-        {/* Donation Form */}
         <div
           id="donation-form"
           className="rounded-3xl border border-[#dce7d8] bg-white p-6 shadow-xl shadow-[#254d32]/5 sm:p-9"
@@ -238,19 +298,13 @@ export default function DonationForm() {
             </h3>
 
             <p className="mt-2 text-sm leading-6 text-[#7b897d]">
-              Enter accurate information so the system can assess the
-              donation.
+              Enter accurate information so the system can assess the donation.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-
-            {/* Food name */}
             <div>
-              <label
-                htmlFor="food_name"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="food_name" className="mb-2 block text-sm font-semibold">
                 Food name *
               </label>
 
@@ -259,21 +313,15 @@ export default function DonationForm() {
                 required
                 minLength={2}
                 value={formData.food_name}
-                onChange={(e) =>
-                  updateField("food_name", e.target.value)
-                }
+                onChange={(e) => updateField("food_name", e.target.value)}
                 placeholder="e.g. Chicken biryani"
                 className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none transition focus:border-[#6b9b63] focus:ring-2 focus:ring-[#6b9b63]/10"
               />
             </div>
 
-            {/* Quantity and storage method */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="quantity"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="quantity" className="mb-2 block text-sm font-semibold">
                   Quantity (servings) *
                 </label>
 
@@ -283,45 +331,32 @@ export default function DonationForm() {
                   type="number"
                   min="1"
                   value={formData.quantity}
-                  onChange={(e) =>
-                    updateField("quantity", Number(e.target.value))
-                  }
+                  onChange={(e) => updateField("quantity", Number(e.target.value))}
                   className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="storage_method"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="storage_method" className="mb-2 block text-sm font-semibold">
                   Storage method *
                 </label>
 
                 <select
                   id="storage_method"
                   value={formData.storage_method}
-                  onChange={(e) =>
-                    updateField("storage_method", e.target.value)
-                  }
+                  onChange={(e) => updateField("storage_method", e.target.value)}
                   className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 >
                   <option value="hot_held">Hot held</option>
                   <option value="refrigerated">Refrigerated</option>
-                  <option value="room_temperature">
-                    Room temperature
-                  </option>
+                  <option value="room_temperature">Room temperature</option>
                   <option value="unknown">Unknown</option>
                 </select>
               </div>
             </div>
 
-            {/* Storage temperature */}
             <div>
-              <label
-                htmlFor="storage_temperature_c"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="storage_temperature_c" className="mb-2 block text-sm font-semibold">
                 Storage temperature (°C)
               </label>
 
@@ -330,21 +365,15 @@ export default function DonationForm() {
                 type="number"
                 step="0.1"
                 value={formData.storage_temperature_c}
-                onChange={(e) =>
-                  updateField("storage_temperature_c", e.target.value)
-                }
+                onChange={(e) => updateField("storage_temperature_c", e.target.value)}
                 placeholder="e.g. 65"
                 className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
               />
             </div>
 
-            {/* Cooking time and pickup deadline */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="cooked_at"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="cooked_at" className="mb-2 block text-sm font-semibold">
                   Cooked at *
                 </label>
 
@@ -353,18 +382,13 @@ export default function DonationForm() {
                   type="datetime-local"
                   required
                   value={formData.cooked_at}
-                  onChange={(e) =>
-                    updateField("cooked_at", e.target.value)
-                  }
+                  onChange={(e) => updateField("cooked_at", e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-3 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="pickup_deadline"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="pickup_deadline" className="mb-2 block text-sm font-semibold">
                   Pickup deadline *
                 </label>
 
@@ -373,20 +397,14 @@ export default function DonationForm() {
                   type="datetime-local"
                   required
                   value={formData.pickup_deadline}
-                  onChange={(e) =>
-                    updateField("pickup_deadline", e.target.value)
-                  }
+                  onChange={(e) => updateField("pickup_deadline", e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-3 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 />
               </div>
             </div>
 
-            {/* Donor location */}
             <div>
-              <label
-                htmlFor="donor_location"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="donor_location" className="mb-2 block text-sm font-semibold">
                 Donor location *
               </label>
 
@@ -395,21 +413,15 @@ export default function DonationForm() {
                 required
                 minLength={2}
                 value={formData.donor_location}
-                onChange={(e) =>
-                  updateField("donor_location", e.target.value)
-                }
+                onChange={(e) => updateField("donor_location", e.target.value)}
                 placeholder="e.g. Muzaffarabad"
                 className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
               />
             </div>
 
-            {/* Coordinates */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="donor_latitude"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="donor_latitude" className="mb-2 block text-sm font-semibold">
                   Latitude *
                 </label>
 
@@ -419,18 +431,13 @@ export default function DonationForm() {
                   type="number"
                   step="any"
                   value={formData.donor_latitude}
-                  onChange={(e) =>
-                    updateField("donor_latitude", e.target.value)
-                  }
+                  onChange={(e) => updateField("donor_latitude", e.target.value)}
                   className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="donor_longitude"
-                  className="mb-2 block text-sm font-semibold"
-                >
+                <label htmlFor="donor_longitude" className="mb-2 block text-sm font-semibold">
                   Longitude *
                 </label>
 
@@ -440,20 +447,14 @@ export default function DonationForm() {
                   type="number"
                   step="any"
                   value={formData.donor_longitude}
-                  onChange={(e) =>
-                    updateField("donor_longitude", e.target.value)
-                  }
+                  onChange={(e) => updateField("donor_longitude", e.target.value)}
                   className="w-full rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
                 />
               </div>
             </div>
 
-            {/* Additional information */}
             <div>
-              <label
-                htmlFor="description"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="description" className="mb-2 block text-sm font-semibold">
                 Additional information
               </label>
 
@@ -461,63 +462,39 @@ export default function DonationForm() {
                 id="description"
                 rows={3}
                 value={formData.description}
-                onChange={(e) =>
-                  updateField("description", e.target.value)
-                }
+                onChange={(e) => updateField("description", e.target.value)}
                 placeholder="Add any useful information about the food..."
                 className="w-full resize-y rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
               />
             </div>
 
-            {/* Demo receiver response simulation */}
             <div className="rounded-2xl border border-dashed border-[#b9ceb5] bg-[#f7faf5] p-5">
               <div className="flex items-center gap-2">
                 <span className="text-xl">🧪</span>
 
-                <label
-                  htmlFor="receiver_scenario"
-                  className="text-sm font-bold text-[#245c3e]"
-                >
+                <label htmlFor="receiver_scenario" className="text-sm font-bold text-[#245c3e]">
                   Demo receiver response (simulation)
                 </label>
               </div>
 
               <p className="mt-2 text-xs leading-5 text-[#758176]">
-                Choose a scenario to test how the agent handles receiver
-                decisions. These responses are simulated and are not real
-                NGO decisions.
+                Choose a scenario to test how the agent handles receiver decisions.
+                These responses are simulated and are not real NGO decisions.
               </p>
 
               <select
                 id="receiver_scenario"
                 value={receiverScenario}
-                onChange={(e) =>
-                  setReceiverScenario(e.target.value as ReceiverScenario)
-                }
+                onChange={(e) => setReceiverScenario(e.target.value as ReceiverScenario)}
                 className="mt-4 w-full rounded-xl border border-[#dce5d9] bg-white px-4 py-3 text-sm outline-none focus:border-[#6b9b63]"
               >
-                <option value="pending">
-                  Pending — no response yet
-                </option>
-
-                <option value="first_accepts">
-                  First receiver accepts
-                </option>
-
-                <option value="fallback">
-                  First and second decline, third accepts
-                </option>
-
-                <option value="all_decline">
-                  All three receivers decline
-                </option>
+                <option value="pending">Pending — no response yet</option>
+                <option value="first_accepts">First receiver accepts</option>
+                <option value="fallback">First and second decline, third accepts</option>
+                <option value="all_decline">All three receivers decline</option>
               </select>
 
-              {/* Visible scenario debugging */}
-              <div
-                aria-live="polite"
-                className="mt-4 rounded-xl border border-[#dce7d8] bg-white p-4"
-              >
+              <div aria-live="polite" className="mt-4 rounded-xl border border-[#dce7d8] bg-white p-4">
                 <p className="text-xs font-bold uppercase tracking-wide text-[#758176]">
                   Current selection
                 </p>
@@ -537,20 +514,18 @@ export default function DonationForm() {
 
               {receiverScenario === "fallback" && (
                 <p className="mt-3 text-xs font-medium leading-5 text-[#47744c]">
-                  Expected demo: Community Kitchen A declines, Local Shelter
-                  B declines, then Community Center C accepts.
+                  Expected demo: Community Kitchen A declines, Local Shelter B
+                  declines, then Community Center C accepts.
                 </p>
               )}
 
               {receiverScenario === "all_decline" && (
                 <p className="mt-3 text-xs font-medium leading-5 text-[#47744c]">
-                  Expected demo: all three receivers decline, so no receiver
-                  is available.
+                  Expected demo: all three receivers decline, so no receiver is available.
                 </p>
               )}
             </div>
 
-            {/* Error */}
             {error && (
               <div
                 role="alert"
@@ -560,26 +535,21 @@ export default function DonationForm() {
               </div>
             )}
 
-            {/* Submit */}
             <button
               type="submit"
               disabled={loading}
               className="w-full rounded-full bg-[#245c3e] px-6 py-4 text-sm font-bold text-white shadow-lg shadow-[#245c3e]/10 transition hover:bg-[#19472e] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading
-                ? "AI agent is processing..."
-                : "Process donation →"}
+              {loading ? "AI agent is processing..." : "Process donation →"}
             </button>
 
             <p className="text-center text-xs leading-5 text-[#8a968b]">
-              This system provides a preliminary rule-based food safety
-              assessment. It does not replace professional food safety
-              inspection.
+              This system provides a preliminary rule-based food safety assessment.
+              It does not replace professional food safety inspection.
             </p>
           </form>
         </div>
 
-        {/* Information panel */}
         <div className="space-y-5">
           <div className="rounded-3xl bg-[#245c3e] p-7 text-white sm:p-8">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">
@@ -591,9 +561,8 @@ export default function DonationForm() {
             </h3>
 
             <p className="mt-4 text-sm leading-7 text-white/70">
-              LeftoverLink uses a LangGraph-based agent workflow to
-              coordinate safety assessment, receiver matching and response
-              handling.
+              LeftoverLink uses a LangGraph-based agent workflow to coordinate
+              safety assessment, receiver matching and response handling.
             </p>
 
             <div className="mt-7 space-y-4">
@@ -622,25 +591,22 @@ export default function DonationForm() {
 
             <p className="mt-3 text-sm leading-7 text-[#758176]">
               Good food can be wasted while nearby communities need support.
-              LeftoverLink aims to make surplus food coordination more
-              organized and intelligent.
+              LeftoverLink aims to make surplus food coordination more organized
+              and intelligent.
             </p>
           </div>
 
           <div className="rounded-3xl border border-[#dce7d8] bg-white p-7">
-            <p className="text-sm font-bold">
-              Please provide accurate details
-            </p>
+            <p className="text-sm font-bold">Please provide accurate details</p>
 
             <p className="mt-2 text-sm leading-7 text-[#758176]">
-              Food condition, storage information and cooking time are
-              important inputs for the preliminary assessment.
+              Food condition, storage information and cooking time are important
+              inputs for the preliminary assessment.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Results */}
       {result && (
         <section
           aria-live="polite"
@@ -652,9 +618,7 @@ export default function DonationForm() {
                 Workflow results
               </span>
 
-              <h3 className="mt-3 text-2xl font-bold">
-                Donation assessment
-              </h3>
+              <h3 className="mt-3 text-2xl font-bold">Donation assessment</h3>
 
               <p className="mt-2 text-sm text-[#758176]">
                 Results for {result.food_name}
@@ -664,11 +628,8 @@ export default function DonationForm() {
             <StatusBadge status={result.safety_status} />
           </div>
 
-          {/* Safety */}
           <div className="mt-8 rounded-2xl bg-[#f5f8f2] p-6">
-            <h4 className="font-bold">
-              1. Food safety assessment
-            </h4>
+            <h4 className="font-bold">1. Food safety assessment</h4>
 
             <div className="mt-3">
               <StatusBadge status={result.safety_status} />
@@ -683,11 +644,8 @@ export default function DonationForm() {
             )}
           </div>
 
-          {/* Receivers */}
           <div className="mt-6">
-            <h4 className="font-bold">
-              2. Matched receivers
-            </h4>
+            <h4 className="font-bold">2. Matched receivers</h4>
 
             {result.matched_receivers?.length > 0 ? (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -696,18 +654,11 @@ export default function DonationForm() {
                     key={receiver.receiver_id}
                     className="rounded-2xl border border-[#e1e9de] p-5"
                   >
-                    <h5 className="font-bold">
-                      {receiver.name}
-                    </h5>
+                    <h5 className="font-bold">{receiver.name}</h5>
 
                     <div className="mt-3 flex flex-wrap gap-3 text-xs text-[#748276]">
-                      <span>
-                        📍 {receiver.distance_km} km away
-                      </span>
-
-                      <span>
-                        ♡ {receiver.capacity_servings} servings capacity
-                      </span>
+                      <span>📍 {receiver.distance_km} km away</span>
+                      <span>♡ {receiver.capacity_servings} servings capacity</span>
                     </div>
 
                     <p className="mt-3 text-sm leading-6 text-[#758176]">
@@ -723,11 +674,8 @@ export default function DonationForm() {
             )}
           </div>
 
-          {/* Receiver selection */}
           <div className="mt-7 rounded-2xl border border-[#e1e9de] p-6">
-            <h4 className="font-bold">
-              3. Receiver selection
-            </h4>
+            <h4 className="font-bold">3. Receiver selection</h4>
 
             <p className="mt-3 text-sm text-[#758176]">
               Selected receiver:{" "}
@@ -749,10 +697,7 @@ export default function DonationForm() {
                     key={`${response.receiver_id}-${index}`}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f7f9f5] p-4"
                   >
-                    <span className="text-sm font-semibold">
-                      {response.receiver}
-                    </span>
-
+                    <span className="text-sm font-semibold">{response.receiver}</span>
                     <StatusBadge status={response.response} />
                   </div>
                 ))}
@@ -760,33 +705,24 @@ export default function DonationForm() {
             )}
           </div>
 
-          {/* Pickup */}
           <div className="mt-6 rounded-2xl border border-[#e1e9de] p-6">
-            <h4 className="font-bold">
-              4. Pickup status
-            </h4>
+            <h4 className="font-bold">4. Pickup status</h4>
 
             <div className="mt-3">
-              <StatusBadge
-                status={result.pickup_status || "not_scheduled"}
-              />
+              <StatusBadge status={result.pickup_status || "not_scheduled"} />
             </div>
 
             <p className="mt-3 text-sm leading-6 text-[#758176]">
-              A workflow status does not confirm a real-world pickup.
-              Actual collection must be coordinated with the receiver.
+              A workflow status does not confirm a real-world pickup. Actual
+              collection must be coordinated with the receiver.
             </p>
           </div>
 
-          {/* AI explanation */}
           {result.agent_response && (
             <div className="mt-6 rounded-2xl bg-[#f5f8f2] p-6">
               <div className="flex items-center gap-3">
                 <span className="text-2xl">🤖</span>
-
-                <h4 className="font-bold">
-                  AI agent explanation
-                </h4>
+                <h4 className="font-bold">AI agent explanation</h4>
               </div>
 
               <div className="prose prose-sm mt-5 max-w-none prose-headings:text-[#193b2b] prose-p:text-[#657568] prose-li:text-[#657568] prose-strong:text-[#193b2b]">
@@ -797,11 +733,9 @@ export default function DonationForm() {
             </div>
           )}
 
-          {/* Submit another donation */}
           <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5ebe1] pt-6">
             <p className="text-xs text-[#849185]">
-              Workflow completed. Check all results before coordinating
-              collection.
+              Workflow completed. Check all results before coordinating collection.
             </p>
 
             <button
