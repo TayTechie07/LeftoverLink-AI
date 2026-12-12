@@ -44,3 +44,13 @@ app.include_router(router)
 @app.get("/")
 def health():
     return {"status": "ok"}
+
+
+# TEMPORARY: delete this endpoint after testing
+@app.get("/debug-cors")
+def debug_cors():
+    return {
+        "version": "cors-fix-1",
+        "allowed_origins": allowed_origins,
+        "frontend_url": frontend_url,
+    }
