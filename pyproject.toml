@@ -1,0 +1,22 @@
+[project]
+name = "leftoverlink-ai"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.55.0",
+    "langgraph",
+    "langchain",
+    "langchain-groq",
+    "pydantic",
+    "pydantic-settings",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

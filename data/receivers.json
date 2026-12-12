@@ -1,0 +1,33 @@
+
+[
+    {
+        "id": 1,
+        "name": "Community Kitchen A",
+        "location": "Muzaffarabad",
+        "latitude": 34.3700,
+        "longitude": 73.4700,
+        "accepted_food_types": ["biryani", "rice", "cooked_meals"],
+        "capacity_servings": 300,
+        "available": true
+    },
+    {
+        "id": 2,
+        "name": "Local Shelter B",
+        "location": "Muzaffarabad",
+        "latitude": 34.3800,
+        "longitude": 73.4900,
+        "accepted_food_types": ["rice", "bread", "cooked_meals"],
+        "capacity_servings": 100,
+        "available": true
+    },
+    {
+        "id": 3,
+        "name": "Community Center C",
+        "location": "Muzaffarabad",
+        "latitude": 34.3500,
+        "longitude": 73.4500,
+        "accepted_food_types": ["biryani", "cooked_meals"],
+        "capacity_servings": 500,
+        "available": true
+    }
+]
