@@ -1,12 +1,8 @@
-
 import sys
 from pathlib import Path
 
 # Add the src directory to Python's import path
-sys.path.insert(
-    0,
-    str(Path(__file__).resolve().parents[1])
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import os
 
@@ -22,13 +18,29 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Read allowed frontend URLs from environment variables
+# Read the frontend URL from the environment (no trailing slash)
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+
+allowed_origins = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+]
+if frontend_url:
+    allowed_origins.append(frontend_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://leftoverlink-ai-lw7lnksvp-tayyba-s-projects1.vercel.app"
-    ],
+    allow_origins=allowed_origins,
+    # Also allows your Vercel preview deployments of the frontend
+    allow_origin_regex=r"https://leftoverlink-ai(-[a-z0-9-]+)?\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(router)
+
+
+@app.get("/")
+def health():
+    return {"status": "ok"}
