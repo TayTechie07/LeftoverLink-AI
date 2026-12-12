@@ -23,19 +23,11 @@ app = FastAPI(
 )
 
 # Read allowed frontend URLs from environment variables
-cors_origins = os.getenv("CORS_ORIGINS", "")
-
-allowed_origins = [
-    origin.strip().rstrip("/")
-    for origin in cors_origins.split(",")
-    if origin.strip()
-]
-
-print("CORS ALLOWED ORIGINS:", allowed_origins)
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=[
+        "https://leftoverlink-ai-lw7lnksvp-tayyba-s-projects1.vercel.app"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
