@@ -34,6 +34,9 @@ class DonationInput(BaseModel):
 
     description: str = Field(default="")
 
+    # Ask the backend to send a real email to the selected receiver (demo)
+    send_email: bool = False
+
     # Demo-only receiver response simulation
     simulated_receiver_responses: dict[
         int, Literal["accepted", "declined", "pending"]

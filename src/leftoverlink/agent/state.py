@@ -13,6 +13,7 @@ class DonationState(TypedDict, total=False):
     storage_method: Literal["hot_held", "refrigerated", "room_temperature", "unknown"]
     storage_temperature_c: Optional[float]
     pickup_deadline: str
+    description: str
     agent_response: str
 
     # Location details
@@ -51,6 +52,11 @@ class DonationState(TypedDict, total=False):
     "pending",
     ]
     simulated_receiver_responses: dict[int, Literal["accepted", "declined", "pending"]]
+
+    # Real email notification (optional)
+    send_email: bool
+    email_status: str
+
     # Pickup tracking
     pickup_status: Literal[
         "not_scheduled",

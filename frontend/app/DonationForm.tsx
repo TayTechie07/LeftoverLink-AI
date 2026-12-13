@@ -29,6 +29,7 @@ interface DonationResult {
   receiver_request_status: string | null;
   receiver_responses: ReceiverResponse[];
   pickup_status: string;
+  email_status?: string | null;
   agent_response: string;
 }
 
@@ -44,6 +45,17 @@ const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL ||
   "https://leftover-link-ai-backened.vercel.app"
 ).replace(/\/+$/, "");
+
+// Friendly messages for the real email notification result.
+const emailStatusMessages: Record<string, string> = {
+  sent: "A real email notification was sent to the receiver's demo inbox.",
+  not_configured:
+    "Email is not configured on the server yet, so no email was sent.",
+  no_receiver_email:
+    "No demo email address is set for this receiver, so no email was sent.",
+  failed:
+    "The email could not be sent. The donation workflow itself still completed.",
+};
 
 // Formats a Date for <input type="datetime-local"> (local time).
 function toLocalInputValue(date: Date): string {
@@ -110,6 +122,8 @@ export default function DonationForm() {
 
   const [receiverScenario, setReceiverScenario] =
     useState<ReceiverScenario>("pending");
+
+  const [sendEmail, setSendEmail] = useState(false);
 
   const [formData, setFormData] = useState({
     food_name: "",
@@ -270,6 +284,7 @@ export default function DonationForm() {
         donor_latitude: latitude,
         donor_longitude: longitude,
         description: formData.description.trim(),
+        send_email: sendEmail && receiverScenario === "pending",
         simulated_receiver_responses: getSimulatedResponses(),
       };
 
@@ -586,6 +601,20 @@ export default function DonationForm() {
                 <option value="all_decline">All three receivers decline</option>
               </select>
 
+              <label className="mt-4 flex items-start gap-3 text-xs leading-5 text-[#47744c]">
+                <input
+                  type="checkbox"
+                  checked={sendEmail && receiverScenario === "pending"}
+                  disabled={receiverScenario !== "pending"}
+                  onChange={(e) => setSendEmail(e.target.checked)}
+                  className="mt-1"
+                />
+                <span>
+                  Send a real email notification to the selected receiver (demo
+                  inbox). Only available when the scenario is &quot;Pending&quot;.
+                </span>
+              </label>
+
               <div aria-live="polite" className="mt-4 rounded-xl border border-[#dce7d8] bg-white p-4">
                 <p className="text-xs font-bold uppercase tracking-wide text-[#758176]">
                   Current selection
@@ -773,6 +802,13 @@ export default function DonationForm() {
                 <StatusBadge status={result.receiver_request_status} />
               </div>
             )}
+
+            {result.email_status &&
+              emailStatusMessages[result.email_status] && (
+                <p className="mt-3 text-sm leading-6 text-[#47744c]">
+                  ✉ {emailStatusMessages[result.email_status]}
+                </p>
+              )}
 
             {result.receiver_responses?.length > 0 && (
               <div className="mt-5 space-y-3">

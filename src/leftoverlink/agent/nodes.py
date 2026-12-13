@@ -1,6 +1,6 @@
-
 from leftoverlink.agent.state import DonationState
 from leftoverlink.services.safety_rules import assess_food_safety
+from leftoverlink.services.email_service import send_donation_email
 from leftoverlink.tools.matching import match_receivers
 from leftoverlink.agent.llm import get_llm
 
@@ -105,15 +105,29 @@ def prepare_receiver_request_node(state: DonationState) -> dict:
 
         if receiver_id not in attempted_ids:
 
-            return {
+            update = {
                 "selected_receiver": receiver["name"],
                 "current_match_index": index,
                 "attempted_receiver_ids": attempted_ids + [receiver_id],
                 "receiver_request_status": "awaiting_response",
                 "receiver_response": "pending",
                 "pickup_status": "not_scheduled",
+                "email_status": "not_requested",
                 "current_step": "receiver_request_prepared",
             }
+
+            # Send a real email only when the donor asked for it AND no
+            # simulated scenario was chosen. Simulations never send email.
+            if state.get("send_email") and not state.get(
+                "simulated_receiver_responses"
+            ):
+                update["email_status"] = send_donation_email(
+                    receiver_id=receiver_id,
+                    receiver_name=receiver["name"],
+                    donation=dict(state),
+                )
+
+            return update
 
     # No more receivers are available to contact
     return {

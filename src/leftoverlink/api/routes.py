@@ -43,5 +43,6 @@ def process_donation(donation: DonationInput):
         "receiver_request_status": result.get("receiver_request_status"),
         "receiver_responses": result.get("receiver_responses", []),
         "pickup_status": result.get("pickup_status"),
+        "email_status": result.get("email_status"),
         "agent_response": result.get("agent_response"),
     }
