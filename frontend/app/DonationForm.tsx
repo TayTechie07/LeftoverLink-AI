@@ -1,4 +1,3 @@
-
 "use client";
 
 import { FormEvent, useState } from "react";
@@ -43,8 +42,25 @@ type ReceiverScenario =
 // NEXT_PUBLIC_API_URL overrides this value when configured.
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://leftover-link-ai-backened-hnx0pahk2-tayyba-s-projects1.vercel.app"
+  "https://leftover-link-ai-backened.vercel.app"
 ).replace(/\/+$/, "");
+
+// Formats a Date for <input type="datetime-local"> (local time).
+function toLocalInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
+// Turns snake_case words like "likely_ok" into "likely ok" in AI text.
+function prettifyText(text: string): string {
+  return text.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (word) =>
+    word.replaceAll("_", " ")
+  );
+}
 
 function StatusBadge({ status }: { status: string }) {
   const normalized = status.toLowerCase();
@@ -72,11 +88,17 @@ function StatusBadge({ status }: { status: string }) {
     styles = "bg-red-100 text-red-800";
   }
 
+  const plain = status.replaceAll("_", " ");
+  const label =
+    plain.toLowerCase() === "likely ok"
+      ? "Likely OK"
+      : plain.charAt(0).toUpperCase() + plain.slice(1);
+
   return (
     <span
       className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${styles}`}
     >
-      {status.replaceAll("_", " ")}
+      {label}
     </span>
   );
 }
@@ -110,6 +132,42 @@ export default function DonationForm() {
       ...previous,
       [field]: value,
     }));
+  }
+
+  // Quick demo buttons: fill the form with a safe or an unsafe example.
+  function fillExample(kind: "safe" | "unsafe") {
+    const now = Date.now();
+    const hoursFromNow = (hours: number) =>
+      toLocalInputValue(new Date(now + hours * 60 * 60 * 1000));
+
+    setError("");
+    setResult(null);
+
+    if (kind === "safe") {
+      setFormData((previous) => ({
+        ...previous,
+        food_name: "Biryani",
+        quantity: 100,
+        storage_method: "hot_held",
+        storage_temperature_c: "65",
+        cooked_at: hoursFromNow(-1),
+        pickup_deadline: hoursFromNow(3),
+        description: "Kept hot in sealed containers.",
+      }));
+      setReceiverScenario("first_accepts");
+    } else {
+      setFormData((previous) => ({
+        ...previous,
+        food_name: "Chicken curry",
+        quantity: 50,
+        storage_method: "room_temperature",
+        storage_temperature_c: "30",
+        cooked_at: hoursFromNow(-8),
+        pickup_deadline: hoursFromNow(1),
+        description: "Left on the counter since lunch.",
+      }));
+      setReceiverScenario("pending");
+    }
   }
 
   function getSimulatedResponses(): Record<
@@ -195,6 +253,12 @@ export default function DonationForm() {
         throw new Error("Please enter valid cooking and pickup times.");
       }
 
+      if (pickupDeadline.getTime() <= cookedAt.getTime()) {
+        throw new Error(
+          "Pickup deadline must be after the time the food was cooked."
+        );
+      }
+
       const payload = {
         food_name: formData.food_name.trim(),
         quantity,
@@ -210,9 +274,6 @@ export default function DonationForm() {
       };
 
       const endpoint = `${apiBaseUrl}/donations/process`;
-
-      console.log("LeftoverLink API endpoint:", endpoint);
-      console.log("Donation payload:", payload);
 
       let response: Response;
 
@@ -254,7 +315,9 @@ export default function DonationForm() {
         if (Array.isArray(detail)) {
           throw new Error(
             detail
-              .map((item: { msg?: string }) => item.msg || "Invalid input")
+              .map((item: { msg?: string }) =>
+                (item.msg || "Invalid input").replace(/^Value error, /, "")
+              )
               .join(", ")
           );
         }
@@ -300,6 +363,34 @@ export default function DonationForm() {
             <p className="mt-2 text-sm leading-6 text-[#7b897d]">
               Enter accurate information so the system can assess the donation.
             </p>
+          </div>
+
+          <div className="mb-6 rounded-2xl border border-dashed border-[#b9ceb5] bg-[#f7faf5] p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#758176]">
+              Quick demo
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-[#758176]">
+              Fill the form with an example to see how the agent decides.
+            </p>
+
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => fillExample("safe")}
+                className="rounded-full border border-[#cbd9cb] bg-white px-4 py-2 text-xs font-semibold text-[#245c3e] transition hover:bg-[#edf4eb]"
+              >
+                Fill safe example
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillExample("unsafe")}
+                className="rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+              >
+                Fill unsafe example
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -396,6 +487,7 @@ export default function DonationForm() {
                   id="pickup_deadline"
                   type="datetime-local"
                   required
+                  min={formData.cooked_at || undefined}
                   value={formData.pickup_deadline}
                   onChange={(e) => updateField("pickup_deadline", e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-[#dce5d9] bg-[#fbfcfa] px-3 py-3 text-sm outline-none focus:border-[#6b9b63]"
@@ -502,14 +594,6 @@ export default function DonationForm() {
                 <p className="mt-2 text-sm font-bold text-[#245c3e]">
                   {scenarioLabels[receiverScenario]}
                 </p>
-
-                <p className="mt-3 text-xs font-semibold text-[#758176]">
-                  Simulated responses being prepared:
-                </p>
-
-                <pre className="mt-2 overflow-x-auto rounded-lg bg-[#f5f8f2] p-3 text-xs text-[#245c3e]">
-                  {JSON.stringify(getSimulatedResponses(), null, 2)}
-                </pre>
               </div>
 
               {receiverScenario === "fallback" && (
@@ -727,7 +811,7 @@ export default function DonationForm() {
 
               <div className="prose prose-sm mt-5 max-w-none prose-headings:text-[#193b2b] prose-p:text-[#657568] prose-li:text-[#657568] prose-strong:text-[#193b2b]">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {result.agent_response}
+                  {prettifyText(result.agent_response)}
                 </ReactMarkdown>
               </div>
             </div>

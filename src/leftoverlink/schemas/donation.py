@@ -1,7 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Treat naive datetimes as UTC so they can be compared safely."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
 
 
 class DonationInput(BaseModel):
@@ -27,7 +34,15 @@ class DonationInput(BaseModel):
 
     description: str = Field(default="")
 
-        # Demo-only receiver response simulation
+    # Demo-only receiver response simulation
     simulated_receiver_responses: dict[
         int, Literal["accepted", "declined", "pending"]
     ] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def check_pickup_deadline_after_cooking(self):
+        if _as_utc(self.pickup_deadline) <= _as_utc(self.cooked_at):
+            raise ValueError(
+                "Pickup deadline must be after the time the food was cooked."
+            )
+        return self
